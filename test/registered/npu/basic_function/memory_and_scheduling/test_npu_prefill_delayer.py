@@ -3,20 +3,20 @@ import os
 import re
 import time
 import unittest
-from types import SimpleNamespace
 from typing import Optional
+from urllib.parse import urlparse
 
 import openai
 import requests
 
 from sglang.bench_serving import run_benchmark
 from sglang.srt.utils import kill_process_tree
+from sglang.test.ascend.e2e.test_npu_accuracy_utils import run_evalscope
 from sglang.test.ascend.test_ascend_utils import (
     DEEPSEEK_CODER_V2_LITE_WEIGHTS_PATH,
     QWEN3_0_6B_WEIGHTS_PATH,
 )
 from sglang.test.ci.ci_register import register_npu_ci
-from sglang.test.run_eval import run_eval
 from sglang.test.test_utils import (
     DEFAULT_TIMEOUT_FOR_SERVER_LAUNCH,
     DEFAULT_URL_FOR_TEST,
@@ -313,6 +313,7 @@ class TestPrefillDelayerAccuracy(CustomTestCase):
     def _run_accuracy_test(self, prefill_delayer: bool):
         model = DEEPSEEK_CODER_V2_LITE_WEIGHTS_PATH
         base_url = DEFAULT_URL_FOR_TEST
+        parsed_url = urlparse(base_url)
         process = _launch_server(
             prefill_delayer=prefill_delayer,
             model=model,
@@ -330,17 +331,17 @@ class TestPrefillDelayerAccuracy(CustomTestCase):
             ],
         )
         try:
-            args = SimpleNamespace(
-                base_url=base_url,
-                model=model,
-                eval_name="gsm8k",
-                num_examples=None,
-                num_threads=1024,
+            metrics = run_evalscope(
+                host=parsed_url.hostname,
+                port=parsed_url.port,
+                model=os.path.basename(model),
+                datasets=["gsm8k"],
+                eval_batch_size=1024,
+                generation_config={"max_tokens": 2048},
             )
-            metrics = run_eval(args)
             print(f"=== gsm8k ({prefill_delayer=}) ===")
             print(f"{metrics=}")
-            self.assertGreater(metrics["score"], 0.57)
+            self.assertGreater(metrics["accuracy"], 0.57)
         finally:
             kill_process_tree(process.pid)
 

@@ -4,7 +4,10 @@ import requests
 
 from sglang.srt.environ import envs
 from sglang.srt.utils import kill_process_tree
-from sglang.test.ascend.npu_eval_accuracy_kit import NPUGSM8KMixin
+from sglang.test.ascend.e2e.test_npu_accuracy_utils import (
+    TestNpuAccuracyTestCaseBase,
+)
+from sglang.test.ascend.npu_eval_accuracy_kit import _is_pr_pipeline, run_npu_pr_smoke
 from sglang.test.ascend.test_ascend_utils import (
     DEEPSEEK_V2_LITE_W8A8_WEIGHTS_PATH,
     IMAGES_EXAMPLE_PATH,
@@ -29,80 +32,76 @@ register_npu_ci(est_time=400, suite="nightly-2-npu-a5", nightly=True)
 
 
 class TestDPAttentionDP2TP2(
-    CustomTestCase,
-    NPUGSM8KMixin,
+    TestNpuAccuracyTestCaseBase,
     JSONConstrainedMixin,
     EBNFConstrainedMixin,
     RegexConstrainedMixin,
 ):
-    gsm8k_accuracy_thres = 0.6
+    model = QWEN3_32B_WEIGHTS_PATH
+    other_args = [
+        "--trust-remote-code",
+        "--tp",
+        "4",
+        "--enable-dp-attention",
+        "--dp",
+        "2",
+        "--attention-backend",
+        "ascend",
+        "--disable-cuda-graph",
+        "--enable-torch-compile",
+        "--torch-compile-max-bs",
+        "2",
+    ]
+    envs = {
+        "SGLANG_DISABLE_CONSECUTIVE_PREFILL_OVERLAP": "1",
+    }
+    accuracy = 0.6
+    datasets = ["gsm8k"]
+    few_shot_num = 5
+    generation_config = {
+        "max_tokens": 512,
+        "temperature": 0.0,
+    }
+    eval_batch_size = 128
+    limit = 200
 
-    @classmethod
-    def setUpClass(cls):
-        cls.model = QWEN3_32B_WEIGHTS_PATH
-        cls.base_url = DEFAULT_URL_FOR_TEST
-        cls._env_override = envs.SGLANG_DISABLE_CONSECUTIVE_PREFILL_OVERLAP.override(
-            True
-        )
-        cls._env_override.__enter__()
-        cls.process = popen_launch_server(
-            cls.model,
-            cls.base_url,
-            timeout=DEFAULT_TIMEOUT_FOR_SERVER_LAUNCH,
-            other_args=[
-                "--trust-remote-code",
-                "--tp",
-                "4",
-                "--enable-dp-attention",
-                "--dp",
-                "2",
-                "--attention-backend",
-                "ascend",
-                "--disable-cuda-graph",
-                "--enable-torch-compile",
-                "--torch-compile-max-bs",
-                "2",
-            ],
-        )
-
-    @classmethod
-    def tearDownClass(cls):
-        kill_process_tree(cls.process.pid)
-        cls._env_override.__exit__(None, None, None)
+    def test_gsm8k(self):
+        if _is_pr_pipeline:
+            run_npu_pr_smoke(self.base_url)
+            return
+        self.run_accuracy()
 
 
-class TestDPAttentionMixedChunk(
-    CustomTestCase,
-    NPUGSM8KMixin,
-):
-    gsm8k_accuracy_thres = 0.34
+class TestDPAttentionMixedChunk(TestNpuAccuracyTestCaseBase):
+    model = DEEPSEEK_V2_LITE_W8A8_WEIGHTS_PATH
+    other_args = [
+        "--trust-remote-code",
+        "--tp",
+        "2",
+        "--enable-dp-attention",
+        "--dp",
+        "2",
+        "--enable-mixed-chunk",
+        "--chunked-prefill-size",
+        "256",
+        "--attention-backend",
+        "ascend",
+    ]
+    accuracy = 0.34
+    datasets = ["gsm8k"]
+    few_shot_num = 5
+    generation_config = {
+        "max_tokens": 512,
+        "temperature": 0.0,
+    }
+    eval_batch_size = 128
+    limit = 200
 
-    @classmethod
-    def setUpClass(cls):
-        cls.model = DEEPSEEK_V2_LITE_W8A8_WEIGHTS_PATH
-        cls.base_url = DEFAULT_URL_FOR_TEST
-        cls.process = popen_launch_server(
-            cls.model,
-            cls.base_url,
-            timeout=DEFAULT_TIMEOUT_FOR_SERVER_LAUNCH,
-            other_args=[
-                "--trust-remote-code",
-                "--tp",
-                "2",
-                "--enable-dp-attention",
-                "--dp",
-                "2",
-                "--enable-mixed-chunk",
-                "--chunked-prefill-size",
-                "256",
-                "--attention-backend",
-                "ascend",
-            ],
-        )
-
-    @classmethod
-    def tearDownClass(cls):
-        kill_process_tree(cls.process.pid)
+    def test_gsm8k(self):
+        if _is_pr_pipeline:
+            run_npu_pr_smoke(self.base_url)
+            return
+        self.run_accuracy()
 
 
 class TestDPRetract(
