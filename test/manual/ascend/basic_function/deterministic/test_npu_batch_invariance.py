@@ -43,7 +43,8 @@ class TestNpuBatchInvarianceNoTp(CustomTestCase):
         "128",
         "--mem-fraction-static",
         "0.75",
-        "--disable-cuda-graph",
+        "--disable-decode-cuda-graph",
+        "--disable-prefill-cuda-graph",
         "--enable-deterministic-inference",
     ]
 
@@ -172,7 +173,8 @@ class TestNpuBatchInvarianceTp(TestNpuBatchInvarianceNoTp):
         "128",
         "--mem-fraction-static",
         "0.7",
-        "--disable-cuda-graph",
+        "--disable-decode-cuda-graph",
+        "--disable-prefill-cuda-graph",
         "--enable-deterministic-inference",
         "--tp-size",
         4,
