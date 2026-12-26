@@ -132,26 +132,37 @@ class _CoalesceServerTestBase(CustomTestCase):
             ),
         )
 
-    def _assert_wait_forward_passes_within_five(self):
-        """Every released prefill must have waited at most 5 forward passes,
-        which only happens when the configured release threshold is <= 5."""
+    def _wait_forward_passes_counts(self):
+        metrics = self._metrics()
+        within = sum(float(v) for v in _WAIT_LE5_RE.findall(metrics))
+        total = sum(float(v) for v in _WAIT_COUNT_RE.findall(metrics))
+        return within, total
+
+    def _assert_wait_forward_passes_within_five(self, baseline):
+        """At least one burst prefill must have been released within 5 forward
+        passes. Default stall_ticks=10 cannot release within <=5 passes, while
+        stall_ticks=1 typically does; use deltas against `baseline` so warmup/
+        probe samples (wait=0) are excluded, and tolerate straggling request
+        arrivals causing some releases to accumulate more hold ticks."""
         deadline = time.time() + 10.0
+        base_within, base_total = baseline
         within = total = 0.0
         while time.time() < deadline:
-            metrics = self._metrics()
-            within = sum(float(v) for v in _WAIT_LE5_RE.findall(metrics))
-            total = sum(float(v) for v in _WAIT_COUNT_RE.findall(metrics))
+            cur_within, cur_total = self._wait_forward_passes_counts()
+            within = cur_within - base_within
+            total = cur_total - base_total
             if total > 0:
                 break
             time.sleep(0.5)
         self.assertGreater(
-            total, 0, "no sglang:prefill_delayer_wait_forward_passes samples"
+            total, 0, "no burst prefill wait_forward_passes samples observed"
         )
-        self.assertEqual(
+        self.assertGreater(
             within,
-            total,
-            "prefill was released after more than 5 forward passes: "
-            f"within le=5 sum={within}, total={total}",
+            0,
+            "no burst prefill was released within <=5 forward passes "
+            f"(delta within le=5={within}, total={total}); "
+            "default stall_ticks=10 would cause this",
         )
 
     def _run_decode_then_prefills(
@@ -313,8 +324,9 @@ class TestPrefillDelayerCoalesceStallTicks(_CoalesceServerTestBase):
 
     def test_stall_release_reason(self):
         # Long decode window so the default stall_ticks=10 would also fire; the
-        # wait histogram assertion below proves the release waited <= 5 passes,
-        # which only stall_ticks=1 can cause.
+        # wait histogram delta assertion below checks at least one release
+        # waited <= 5 passes, which default stall_ticks=10 cannot produce.
+        baseline = self._wait_forward_passes_counts()
         self._run_decode_then_prefills(
             decode_count=4,
             prefill_count=6,
@@ -322,7 +334,7 @@ class TestPrefillDelayerCoalesceStallTicks(_CoalesceServerTestBase):
         )
 
         self._assert_reason_in_metrics("stall")
-        self._assert_wait_forward_passes_within_five()
+        self._assert_wait_forward_passes_within_five(baseline)
 
 
 class TestPrefillDelayerCoalesceTtftTicks(_CoalesceServerTestBase):
