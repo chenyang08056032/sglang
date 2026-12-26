@@ -212,9 +212,10 @@ class _GrpcServerTestBase(CustomTestCase):
     def setUpClass(cls):
         _deploy_rust_extensions()
         if not _rust_server_available():
-            raise unittest.SkipTest(
-                "embedded rust server extension not built and no prebuilt "
-                f"extension found under {PREBUILT_RUST_EXT_DIR}"
+            raise RuntimeError(
+                "sglang.srt.rust_extensions._server is missing; build it with "
+                "prepare_rust_server_ext.sh or place _server*.so under "
+                f"{PREBUILT_RUST_EXT_DIR}"
             )
         cls.grpc_port = _get_free_port()
         cls.base_url = DEFAULT_URL_FOR_TEST
