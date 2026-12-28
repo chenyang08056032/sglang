@@ -25,8 +25,9 @@ register_npu_ci(est_time=1800, suite="full-test-1-npu-a3", nightly=True)
 
 MODEL = LLAMA_3_2_1B_INSTRUCT_WEIGHTS_PATH
 # A single running slot forces every concurrent request to wait in the queue
-# (the only place where the schedule policy applies); small chunks make the
-# long cold prompt occupy several prefill passes so its delay is measurable.
+# (the only place where the schedule policy applies); chunked prefill
+# (2048 tokens per pass) makes the long cold prompt occupy several prefill
+# passes so its delay is measurable.
 BASE_ARGS = [
     "--attention-backend",
     "ascend",
@@ -47,7 +48,9 @@ UNIBOOST_ARGS = BASE_ARGS + [
 ]
 GAMMA_ADA_ARGS = UNIBOOST_ARGS + ["--enable-uniboost-gamma-ada"]
 
-# Shared passage reused by every "hot" request so its uncached prefill work is tiny.
+# Shared passage reused by every "hot" request: its uncached prefill work is
+# tiny next to the 9000-word cold prompt, and near zero once the first hot
+# request has filled the radix cache.
 SHARED_PASSAGE = (
     "The industrial revolution reshaped Europe in the nineteenth century. "
     "Steam power replaced water wheels, railways connected port cities with "
@@ -74,9 +77,7 @@ _COLD_WORDS = [
     "marble",
     "cinder",
 ]
-_REFIT_RE = re.compile(
-    r"UniBoost gamma-Ada refit #(\d+): gamma=([0-9.eE+-]+)"
-)
+_REFIT_RE = re.compile(r"UniBoost gamma-Ada refit #(\d+): gamma=([0-9.eE+-]+)")
 
 
 def build_cold_prompt(num_words: int = 9000, seed: int = 20260101) -> str:
@@ -115,11 +116,12 @@ def stream_generate_ttft(base_url: str, payload: dict) -> dict:
 
 def run_mixed_burst(base_url: str, num_hot: int = 8, rounds: int = 3):
     """Per round: a blocker occupies the only slot, then a long cold prompt and
-    cache-hot short requests queue behind it. Under FCFS the cold prompt is
+    short shared-prefix requests queue behind it. Under FCFS the cold prompt is
     admitted by arrival order and delays every hot request; under uniboost the
-    cache-hot requests are boosted ahead of it."""
+    hot requests' small uncached work is boosted ahead of it."""
     hot_ttfts, cold_ttfts = [], []
     for round_idx in range(rounds):
+
         def _payload(text: str) -> dict:
             return {
                 "text": text,
@@ -178,13 +180,9 @@ class _LoggedServerMixin:
     @classmethod
     def _launch(cls, server_args):
         cls.base_url = DEFAULT_URL_FOR_TEST
-        out_fd, cls._out_path = tempfile.mkstemp(
-            prefix="uniboost_out_", suffix=".log"
-        )
+        out_fd, cls._out_path = tempfile.mkstemp(prefix="uniboost_out_", suffix=".log")
         os.close(out_fd)
-        err_fd, cls._err_path = tempfile.mkstemp(
-            prefix="uniboost_err_", suffix=".log"
-        )
+        err_fd, cls._err_path = tempfile.mkstemp(prefix="uniboost_err_", suffix=".log")
         os.close(err_fd)
         cls._out_file = open(cls._out_path, "w", encoding="utf-8")
         cls._err_file = open(cls._err_path, "w", encoding="utf-8")
@@ -244,9 +242,7 @@ class TestUniboostGamma(_LoggedServerMixin, CustomTestCase):
         try:
             # 1) FCFS baseline
             cls._launch(BASE_ARGS)
-            cls.fcfs_hot_ttfts, cls.fcfs_cold_ttfts = run_mixed_burst(
-                cls.base_url
-            )
+            cls.fcfs_hot_ttfts, cls.fcfs_cold_ttfts = run_mixed_burst(cls.base_url)
             cls._stop(graceful=True)
             # 2) UniBoost with --uniboost-gamma
             cls._launch(UNIBOOST_ARGS)

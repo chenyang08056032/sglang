@@ -126,9 +126,7 @@ class _CoalesceServerTestBase(CustomTestCase):
             metrics,
             f"Expected exactly {expected} in metrics:\n"
             + "\n".join(
-                line
-                for line in metrics.splitlines()
-                if "prefill_delayer" in line
+                line for line in metrics.splitlines() if "prefill_delayer" in line
             ),
         )
 
@@ -223,8 +221,10 @@ class TestPrefillDelayerCoalesceBasics(_CoalesceServerTestBase):
         self._run_short_burst()
 
         metrics = self._wait_for_metrics(
-            lambda text: "sglang:prefill_delayer_outcomes_total" in text
-            and 'input_estimation="coalesce"' in text
+            lambda text: (
+                "sglang:prefill_delayer_outcomes_total" in text
+                and 'input_estimation="coalesce"' in text
+            )
         )
         self.assertIn("sglang:prefill_delayer_outcomes_total", metrics)
         self.assertIn('input_estimation="coalesce"', metrics)

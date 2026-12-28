@@ -281,8 +281,9 @@ class TestGrpcResponseTimeoutExceeded(_GrpcServerTestBase):
     def test_timeout_returns_deadline_exceeded(self):
         # The timeout bounds the wait for the *next* response event, not the
         # whole generation. NPU decode emits chunks every ~16ms (60+ token/s),
-        # so a streaming-free generation keeps resetting the timer. A long
-        # prefill keeps the request silent past the configured 1s instead.
+        # so a non-streaming generation keeps resetting the timer on each core
+        # event. A long prefill keeps the request silent past the configured
+        # 1s instead.
         request = _make_generate_request(
             input_ids=[1000] * 65536,
             max_new_tokens=1,

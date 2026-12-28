@@ -97,9 +97,10 @@ class _ScheduleLogTail:
 
 
 def _first_pick(picks, rid: str):
+    """Return (pass index, position within that pass) of the rid's first pick."""
     for index, picked in enumerate(picks):
         if rid in picked:
-            return index
+            return index, picked.index(rid)
     return None
 
 
@@ -114,7 +115,7 @@ class _AgingTestMixin:
 
     @classmethod
     def setUpClass(cls):
-        # Processed tokens needed to flip the order: waited * factor >= long - short.
+        # Processed tokens needed to flip the order: waited * factor > long - short.
         aging_tokens = (
             math.ceil((LONG_LEN - SHORT_LEN) / cls.aging_factor)
             if cls.aging_factor > 0
@@ -219,8 +220,8 @@ class _AgingTestMixin:
         )
         self.assertIsNone(
             _first_pick(tail.picks, LONG_RID),
-            "the pacer finished before the short request was submitted; "
-            "increase PACER_LEN or lower the aging factor",
+            "the long request was already admitted before the short request "
+            "was submitted; the pacer must occupy the whole prefill budget",
         )
 
         short_thread = threading.Thread(
@@ -253,11 +254,14 @@ class _AgingTestMixin:
             )
             self.assertNotIn(
                 PACER_RID,
-                picks[short_index],
-                "the short request preempted the aged pacer; "
+                picks[short_index[0]],
+                "the short request was picked in the same pass as the pacer; "
+                "the aged long request must be admitted first; "
                 f"picks={picks}",
             )
         else:
+            # Short and long can share one pass once the pacer is done; the
+            # position within that pass decides the order.
             self.assertLess(
                 short_index,
                 long_index,

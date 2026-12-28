@@ -99,9 +99,7 @@ class TestDisableMultimodal(CustomTestCase):
             200,
             self.default_image_response.text,
         )
-        content = self.default_image_response.json()["choices"][0]["message"][
-            "content"
-        ]
+        content = self.default_image_response.json()["choices"][0]["message"]["content"]
         self.assertTrue(
             content,
             f"empty image response: {self.default_image_response.text}",
@@ -127,9 +125,7 @@ class TestDisableMultimodal(CustomTestCase):
             f"{self.base_url}/v1/chat/completions",
             json={
                 "model": self.model,
-                "messages": [
-                    {"role": "user", "content": "The capital of France is"}
-                ],
+                "messages": [{"role": "user", "content": "The capital of France is"}],
                 "max_tokens": 64,
                 "temperature": 0,
             },

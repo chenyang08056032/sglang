@@ -51,14 +51,10 @@ class _ResponseStoreTestBase(CustomTestCase):
         elif isinstance(payload, dict):
             body.update(payload)
         body.update(overrides)
-        return requests.post(
-            f"{self.base_url}/v1/responses", json=body, timeout=180
-        )
+        return requests.post(f"{self.base_url}/v1/responses", json=body, timeout=180)
 
     def _get_response(self, response_id):
-        return requests.get(
-            f"{self.base_url}/v1/responses/{response_id}", timeout=30
-        )
+        return requests.get(f"{self.base_url}/v1/responses/{response_id}", timeout=30)
 
     def _wait_for_status(self, response_id, expected_statuses, timeout=120):
         deadline = time.time() + timeout
@@ -112,9 +108,7 @@ class TestResponseStoreEnabled(_ResponseStoreTestBase):
         )
         self.assertIs(first["store"], True)
 
-        retrieved = self._assert_generated_response(
-            self._get_response(first["id"])
-        )
+        retrieved = self._assert_generated_response(self._get_response(first["id"]))
         self.assertEqual(retrieved["id"], first["id"])
         self.assertEqual(retrieved["output"], first["output"])
 
@@ -146,9 +140,7 @@ class TestResponseStoreEnabled(_ResponseStoreTestBase):
         self.assertTrue(background_id)
 
         self._wait_for_status(background_id, ("completed", "incomplete"))
-        finished = self._assert_generated_response(
-            self._get_response(background_id)
-        )
+        finished = self._assert_generated_response(self._get_response(background_id))
         self.assertEqual(finished["id"], background_id)
 
         long_background = self._create_response(
@@ -197,9 +189,7 @@ class TestResponseStoreDisabled(_ResponseStoreTestBase):
             self._create_response("The capital of France is", store=True)
         )
         self.assertIs(created["store"], True)
-        self._assert_store_disabled(
-            self._get_response(created["id"]), "response_id"
-        )
+        self._assert_store_disabled(self._get_response(created["id"]), "response_id")
 
     def test_previous_response_id_rejected(self):
         response = self._create_response(
